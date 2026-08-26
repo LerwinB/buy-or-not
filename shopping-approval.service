@@ -1,0 +1,14 @@
+[Unit]
+Description=Shopping Approval Committee
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/shopping-approval
+ExecStart=/opt/shopping-approval/run.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}发起申请 - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-4">🛍️ 发起败家申请</h4>
+
+        {% if error %}
+        <div class="alert alert-danger">{{ error }}</div>
+        {% endif %}
+
+        <form action="/request/new" method="post" enctype="multipart/form-data">
+          <div class="mb-3">
+            <label for="title" class="form-label">商品名称 <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="title" name="title" required placeholder="例如：Sony 70-200 GM II">
+          </div>
+
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label for="price" class="form-label">价格（元） <span class="text-danger">*</span></label>
+              <input type="number" step="0.01" min="0" class="form-control" id="price" name="price" required placeholder="17999">
+            </div>
+            <div class="col-md-6 mb-3">
+              <label for="quantity" class="form-label">数量</label>
+              <input type="number" min="1" value="1" class="form-control" id="quantity" name="quantity">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="product_url" class="form-label">商品链接</label>
+            <input type="url" class="form-control" id="product_url" name="product_url" placeholder="https://...">
+          </div>
+
+          <div class="mb-3">
+            <label for="image" class="form-label">商品图片</label>
+            <input type="file" class="form-control" id="image" name="image" accept="image/jpeg,image/png,image/webp">
+            <div class="form-text">支持 JPG/PNG/WebP，最大 10 MB</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="description" class="form-label">购买理由 <span class="text-danger">*</span></label>
+            <textarea class="form-control" id="description" name="description" rows="3" required placeholder="为什么你要买它？"></textarea>
+          </div>
+
+          <div class="d-flex gap-2">
+            <a href="/requests" class="btn btn-outline-secondary flex-fill">取消</a>
+            <button type="submit" class="btn btn-orange flex-fill">提交申请</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
