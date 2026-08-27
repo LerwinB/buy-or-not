@@ -5,7 +5,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.responses import FileResponse, RedirectResponse
 from app.database import engine, Base
 from app.models import User, Setting
-from app.routers import auth, requests, votes, comments, admin, ai_jury, notifications
+from app.routers import auth, requests, votes, comments, admin, ai_jury, notifications, ai_audit
 from app.config import settings
 from app.dependencies import set_approval_threshold
 from sqlalchemy.orm import Session
@@ -36,6 +36,7 @@ app.include_router(votes.router)
 app.include_router(comments.router)
 app.include_router(admin.router)
 app.include_router(ai_jury.router)
+app.include_router(ai_audit.router)
 app.include_router(notifications.router)
 
 

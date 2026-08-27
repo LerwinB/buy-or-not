@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+
+{% block title %}AI 审计员 - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <h4 class="fw-bold mb-0">🕵️ AI 审计员 <span class="text-muted fs-6">{{ month }}</span></h4>
+  <form method="get" action="/ai-audit">
+    <select name="month" class="form-select form-select-sm" onchange="this.form.submit()">
+      {% for m in months %}
+      <option value="{{ m }}" {% if m == month %}selected{% endif %}>{{ m }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<!-- 消费结构 -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h5 class="fw-bold mb-3">📊 消费结构</h5>
+
+    {% if structure.request_count == 0 %}
+    <div class="text-center text-muted py-4">
+      <i class="bi bi-inbox" style="font-size: 2rem;"></i>
+      <p class="mt-2 mb-0">本月暂无购物申请</p>
+    </div>
+    {% else %}
+    <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+      <span>共 {{ structure.request_count }} 笔</span>
+      <span>已打标 {{ structure.tagged_count }} 笔</span>
+      <span>总金额 ¥{{ "%.2f"|format(structure.total_amount) }}</span>
+      <span class="text-success">已审批购买 ¥{{ "%.2f"|format(structure.approved_amount) }}</span>
+      <span class="text-danger">未通过 ¥{{ "%.2f"|format(structure.rejected_amount) }}</span>
+      {% if structure.pending_amount %}
+      <span class="text-warning">审批中 ¥{{ "%.2f"|format(structure.pending_amount) }}</span>
+      {% endif %}
+    </div>
+
+    {% if structure.categories %}
+    {% for c in structure.categories %}
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small mb-1">
+        <span>{{ c.emoji }} {{ c.category }} <span class="text-muted">· {{ c.count }} 笔</span></span>
+        <span class="text-muted">¥{{ "%.2f"|format(c.amount) }} · {{ c.amount_pct }}%</span>
+      </div>
+      <div class="progress" style="height: 8px;">
+        <div class="progress-bar bg-{{ c.color }}" style="width: {{ c.amount_pct }}%"></div>
+      </div>
+      <div class="small text-muted mt-1">
+        已购 ¥{{ "%.2f"|format(c.approved_amount) }}
+        · 未通过 ¥{{ "%.2f"|format(c.rejected_amount) }}
+        {% if c.pending_amount %}· 审批中 ¥{{ "%.2f"|format(c.pending_amount) }}{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="small text-muted mb-3">占比按已打标金额（¥{{ "%.2f"|format(structure.tagged_amount) }}）计算</div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="small text-muted mb-2">必要性分布</div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for n in structure.necessity %}
+          <span class="badge text-bg-light border">{{ n.label }} {{ n.count }} 笔（{{ n.pct }}%）</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="small text-muted mb-2">高频关键词</div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for k in structure.top_keywords %}
+          <span class="badge text-bg-light border">#{{ k.keyword }} ×{{ k.count }}</span>
+          {% else %}
+          <span class="text-muted small">暂无</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-4">
+      本月申请还没有生成审计标签，请稍后刷新或在下方补打
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<!-- 未打标提示 -->
+{% if untagged %}
+<div class="alert alert-warning shadow-sm">
+  <div class="mb-2">
+    <i class="bi bi-exclamation-triangle"></i>
+    本月还有 {{ untagged|length }} 笔申请未生成审计标签{% if not ai_enabled %}（AI 功能已禁用）{% endif %}：
+  </div>
+  <div class="d-flex flex-wrap gap-2 mb-2">
+    {% for r in untagged %}
+    <a href="/request/{{ r.id }}" class="badge text-bg-light border text-decoration-none text-dark">{{ r.title }}</a>
+    {% endfor %}
+  </div>
+  {% if ai_enabled %}
+  <button type="button" class="btn btn-warning btn-sm" id="backfill-btn">
+    <i class="bi bi-magic"></i> 一键补打标签
+  </button>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- AI 评审统计 -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h5 class="fw-bold mb-3">📈 AI 评审统计</h5>
+    {% if ai_stats.has_reviews %}
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="small text-muted">AI 平均分</div>
+        <div class="fw-bold fs-5">
+          {% if ai_stats.average_score is not none %}
+          {{ ai_stats.average_score }} <span class="text-muted small">/ 100</span>
+          {% else %}--{% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="small text-muted">AI 批准率</div>
+        <div class="fw-bold fs-5">
+          {% if ai_stats.approval_rate is not none %}
+          {{ ai_stats.approval_rate }}%
+          {% else %}--{% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="small text-muted">AI 评审次数</div>
+        <div class="fw-bold fs-5">{{ ai_stats.review_count }}</div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="small text-muted mb-1">评审模型</div>
+        <div class="d-flex flex-wrap gap-1">
+          {% for model in ai_stats.models %}
+          <span class="badge text-bg-light border small">{{ model }}</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    {% if ai_stats.highest or ai_stats.lowest %}
+    <div class="row g-3">
+      {% if ai_stats.highest %}
+      <div class="col-6">
+        <div class="small text-muted">🏅 最高分申请</div>
+        <a href="/request/{{ ai_stats.highest.request_id }}" class="fw-bold text-truncate text-decoration-none d-block">
+          {{ ai_stats.highest.title }} <span class="text-muted small">({{ ai_stats.highest.average_score }}分)</span>
+        </a>
+      </div>
+      {% endif %}
+      {% if ai_stats.lowest %}
+      <div class="col-6">
+        <div class="small text-muted">💀 最低分申请</div>
+        <a href="/request/{{ ai_stats.lowest.request_id }}" class="fw-bold text-truncate text-decoration-none d-block">
+          {{ ai_stats.lowest.title }} <span class="text-muted small">({{ ai_stats.lowest.average_score }}分)</span>
+        </a>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="text-center text-muted py-3">本月申请还没有召开过 AI 陪审团评审</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- 月度锐评 -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h5 class="fw-bold mb-3">🎙️ 月度锐评</h5>
+
+    <div id="ai-monthly-comment">
+      {% if summary and summary.comment %}
+      <div class="p-3 bg-light rounded mb-3">
+        <p class="mb-2">{{ summary.comment }}</p>
+        <div class="small text-muted">
+          由 {{ summary.model_name }} 生成于 {{ summary.updated_at.strftime('%Y-%m-%d %H:%M') }}
+        </div>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-3">
+        还没有生成月度点评，点击下方按钮让 AI 来复盘一下本月账单吧
+      </div>
+      {% endif %}
+    </div>
+
+    {% if ai_enabled %}
+    <button type="button" class="btn btn-outline-primary w-100" id="ai-monthly-btn">
+      <i class="bi bi-magic"></i>
+      {% if summary and summary.comment %}重新生成{% else %}生成 AI 月度总结{% endif %}
+    </button>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const month = {{ month|tojson }};
+
+  const btn = document.getElementById('ai-monthly-btn');
+  if (btn) {
+    btn.addEventListener('click', async function() {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> AI 正在复盘本月账单……';
+
+      try {
+        const fd = new FormData();
+        fd.append('month', month);
+        const resp = await fetch('/api/ai/monthly-summary/generate', { method: 'POST', body: fd });
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          alert(data.detail || '生成失败');
+          btn.disabled = false;
+          btn.innerHTML = '<i class="bi bi-magic"></i> 生成 AI 月度总结';
+          return;
+        }
+
+        const commentDiv = document.getElementById('ai-monthly-comment');
+        const now = new Date(data.generated_at);
+        const timeStr = now.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+        commentDiv.innerHTML = `
+          <div class="p-3 bg-light rounded mb-3">
+            <p class="mb-2">${data.comment}</p>
+            <div class="small text-muted">由 ${data.model_name} 生成于 ${timeStr}</div>
+          </div>
+        `;
+
+        btn.innerHTML = '<i class="bi bi-magic"></i> 重新生成';
+      } catch (e) {
+        alert('请求失败：' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  const backfillBtn = document.getElementById('backfill-btn');
+  if (backfillBtn) {
+    backfillBtn.addEventListener('click', async function() {
+      backfillBtn.disabled = true;
+      backfillBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> AI 审计员正在打标……';
+
+      try {
+        const resp = await fetch('/api/ai/tags/backfill?month=' + encodeURIComponent(month), { method: 'POST' });
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          alert(data.detail || '补打失败');
+          backfillBtn.disabled = false;
+          return;
+        }
+
+        let msg = '补打完成：成功 ' + data.success + ' 条';
+        if (data.failed && data.failed.length) {
+          msg += '，失败 ' + data.failed.length + ' 条';
+        }
+        alert(msg);
+        location.reload();
+      } catch (e) {
+        alert('请求失败：' + e.message);
+        backfillBtn.disabled = false;
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

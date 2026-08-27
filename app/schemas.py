@@ -69,6 +69,12 @@ class NotificationPreferencesUpdate(BaseModel):
         from_attributes = True
 
 
+class AITagResult(BaseModel):
+    category: str = Field(..., min_length=1, max_length=10)
+    necessity: str = Field(..., min_length=1, max_length=10)
+    keywords: List[str] = Field(..., min_length=1, max_length=4)
+
+
 class AIReviewResult(BaseModel):
     decision: str = Field(..., pattern="^(approve|consider|reject)$")
     score: int = Field(..., ge=0, le=100)
@@ -101,3 +107,32 @@ class AIJuryStatusResponse(BaseModel):
     enabled: bool
     reviews: List[AIReviewResponse]
     summary: AIJurySummary
+
+
+class AIMonthlyHighlight(BaseModel):
+    request_id: str
+    title: str
+    average_score: float
+
+
+class AIMonthlyStats(BaseModel):
+    month: str
+    has_reviews: bool
+    review_count: int
+    reviewed_request_count: int
+    average_score: Optional[float]
+    approve: int
+    consider: int
+    reject: int
+    approval_rate: Optional[float]
+    highest: Optional[AIMonthlyHighlight]
+    lowest: Optional[AIMonthlyHighlight]
+    models: List[str]
+
+
+class AIMonthlySummaryResponse(BaseModel):
+    month: str
+    has_summary: bool
+    comment: Optional[str]
+    model_name: Optional[str]
+    generated_at: Optional[str]

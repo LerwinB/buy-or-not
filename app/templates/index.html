@@ -32,6 +32,15 @@
         <span><i class="bi bi-chat"></i> {{ req.comments | length }}</span>
       </div>
 
+      {% if req.id in ai_badges %}
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <span class="badge bg-{{ ai_badges[req.id].color }} small">
+          🤖 {{ ai_badges[req.id].verdict_label }}
+          {% if ai_badges[req.id].average_score is not none %} · {{ ai_badges[req.id].average_score }}分{% endif %}
+        </span>
+      </div>
+      {% endif %}
+
       {% if req.status == 'pending' %}
         {% if req.id in my_votes %}
         <div class="d-grid">
@@ -132,15 +141,39 @@
   <div class="col-6 col-lg-3">
     <div class="card border-0 shadow-sm h-100">
       <div class="card-body p-3">
-        <div class="leaderboard-icon bg-purple bg-opacity-10 text-purple mb-2">⏱️</div>
-        <div class="small text-muted">最长审批记录</div>
+        <div class="leaderboard-icon bg-purple bg-opacity-10 text-purple mb-2">💸</div>
+        <div class="small text-muted">最败家单品</div>
         <div class="fw-bold text-truncate">
-          {% if leaderboard.longest_request %}
-            {{ leaderboard.longest_request.title }} ({{ leaderboard.longest_request.count }}票)
+          {% if leaderboard.top_item %}
+            {{ leaderboard.top_item.title }} ({{ format_price(leaderboard.top_item.amount) }})
           {% else %}暂无{% endif %}
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- AI 月度锐评（仅评语，详情见 /ai-audit） -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h5 class="fw-bold mb-3"><i class="bi bi-robot"></i> 🤖 AI 月度锐评</h5>
+
+    {% if ai_monthly.summary and ai_monthly.summary.comment %}
+    <div class="p-3 bg-light rounded mb-3">
+      <p class="mb-2">{{ ai_monthly.summary.comment }}</p>
+      <div class="small text-muted">
+        由 {{ ai_monthly.summary.model_name }} 生成于 {{ ai_monthly.summary.updated_at.strftime('%Y-%m-%d %H:%M') }}
+      </div>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-3">
+      本月还没有生成月度点评，去审计页让 AI 来复盘一下吧
+    </div>
+    {% endif %}
+
+    <a href="/ai-audit" class="btn btn-outline-primary w-100">
+      <i class="bi bi-clipboard2-data"></i> 查看完整 AI 审计（消费结构 / 统计 / 锐评）
+    </a>
   </div>
 </div>
 

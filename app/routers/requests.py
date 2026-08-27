@@ -2,17 +2,18 @@ import uuid
 import shutil
 from pathlib import Path
 from datetime import datetime
-from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, HTTPException
+from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, HTTPException, BackgroundTasks
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from PIL import Image
 from app.database import get_db
-from app.models import User, PurchaseRequest, Vote, Comment, Setting
+from app.models import User, PurchaseRequest, Vote, Comment, Setting, AIReview, AIMonthlySummary
 from app.auth import get_current_user
 from app.dependencies import get_approval_threshold
 from app.services.approval import recalculate_request_status
-from app.services.ai_jury import build_ai_jury_response, decision_icon, decision_label
+from app.services.ai_jury import build_ai_jury_response, decision_icon, decision_label, summarize_ai_jury
+from app.services.ai_tagging import run_tagging_for_request, build_tag_view
 from app.services.notifications import dispatch_event, NotificationEvent, EVENT_PURCHASE_CREATED, get_vapid_public_key
 from app.config import settings
 
@@ -49,11 +50,14 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
     total = len(monthly_requests)
     approved = sum(1 for r in monthly_requests if r.status == "approved")
     rejected = sum(1 for r in monthly_requests if r.status == "rejected")
-    monthly_total = sum(r.price * r.quantity for r in monthly_requests)
+    # 剁手王/败家指数等只统计已批准和已购买
+    finalized = [r for r in monthly_requests if r.status in ("approved", "purchased")]
+    monthly_total = sum(r.price * r.quantity for r in finalized)
 
     # 所有申请：pending 在前，然后按创建时间倒序
     all_requests = (
         db.query(PurchaseRequest)
+        .options(selectinload(PurchaseRequest.ai_reviews))
         .order_by(PurchaseRequest.created_at.desc())
         .all()
     )
@@ -65,9 +69,28 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
     # 当前用户投票
     my_votes = {v.request_id: v.decision for v in db.query(Vote).filter(Vote.user_id == user.id).all()}
 
+    # AI 徽章数据
+    ai_badges = {}
+    for r in all_requests:
+        valid = [rv for rv in r.ai_reviews if rv.error is None and rv.decision]
+        if not valid:
+            continue
+        s = summarize_ai_jury(r.ai_reviews)
+        color = {"approve": "success", "reject": "danger", "tie": "secondary"}.get(s.verdict, "warning")
+        ai_badges[r.id] = {
+            "verdict_label": s.verdict_label,
+            "color": color,
+            "average_score": s.average_score,
+            "models": sorted({rv.model_name for rv in r.ai_reviews}),
+        }
+
+    # AI 月度锐评（首页只展示评语，详细内容在 /ai-audit）
+    current_month = datetime.utcnow().strftime("%Y-%m")
+    stored_summary = db.query(AIMonthlySummary).filter(AIMonthlySummary.month == current_month).first()
+
     # 趣味榜单
     shopper_counts = {}
-    for r in monthly_requests:
+    for r in finalized:
         shopper_counts[r.user_id] = shopper_counts.get(r.user_id, 0) + 1
     top_shopper = None
     if shopper_counts:
@@ -77,12 +100,10 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
             top_shopper = {"name": u.display_name, "count": shopper_counts[uid]}
 
     rejecter_counts = {}
-    vote_counts = {}
     all_monthly_votes = db.query(Vote).filter(Vote.created_at >= start_of_month).all()
     for v in all_monthly_votes:
         if v.decision == "reject":
             rejecter_counts[v.user_id] = rejecter_counts.get(v.user_id, 0) + 1
-        vote_counts[v.request_id] = vote_counts.get(v.request_id, 0) + 1
     top_rejecter = None
     if rejecter_counts:
         uid = max(rejecter_counts, key=rejecter_counts.get)
@@ -90,12 +111,10 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
         if u:
             top_rejecter = {"name": u.display_name, "count": rejecter_counts[uid]}
 
-    longest_request = None
-    if vote_counts:
-        rid = max(vote_counts, key=vote_counts.get)
-        r = db.query(PurchaseRequest).filter(PurchaseRequest.id == rid).first()
-        if r:
-            longest_request = {"title": r.title, "count": vote_counts[rid]}
+    top_item = None
+    if finalized:
+        r = max(finalized, key=lambda x: x.price * x.quantity)
+        top_item = {"title": r.title, "amount": r.price * r.quantity}
 
     return templates.TemplateResponse(
             request,
@@ -110,7 +129,11 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
             "leaderboard": {
                 "top_shopper": top_shopper,
                 "top_rejecter": top_rejecter,
-                "longest_request": longest_request,
+                "top_item": top_item,
+            },
+            "ai_badges": ai_badges,
+            "ai_monthly": {
+                "summary": stored_summary,
             },
             "format_price": format_price,
             "status_label": status_label,
@@ -130,6 +153,7 @@ def new_request_page(request: Request, user: User = Depends(get_current_user)):
 @router.post("/request/new")
 def create_request(
     request: Request,
+    background_tasks: BackgroundTasks,
     title: str = Form(...),
     description: str = Form(...),
     price: float = Form(...),
@@ -203,6 +227,8 @@ def create_request(
         ),
     )
 
+    background_tasks.add_task(run_tagging_for_request, req.id)
+
     return RedirectResponse(url="/requests", status_code=302)
 
 
@@ -226,6 +252,9 @@ def request_detail(
     # AI 陪审团
     ai_jury = build_ai_jury_response(db, req)
 
+    # AI 审计标签
+    tag_view = build_tag_view(req.ai_tag)
+
     return templates.TemplateResponse(
             request,
             "request_detail.html",
@@ -237,6 +266,7 @@ def request_detail(
             "approve_votes": approve_votes,
             "reject_votes": reject_votes,
             "ai_jury": ai_jury,
+            "tag_view": tag_view,
             "format_price": format_price,
             "status_label": status_label,
             "decision_icon": decision_icon,

@@ -172,22 +172,27 @@ def _parse_review_json(content: str) -> Optional[AIReviewResult]:
         return None
 
 
-async def _call_llm(
+async def call_llm_raw(
     client: httpx.AsyncClient,
     model_name: str,
     prompt: str,
     config: dict,
-) -> tuple[Optional[AIReviewResult], Optional[str]]:
-    """调用 OpenAI-compatible 接口，返回 (result, error)。"""
+    system_prompt: str = "你是一个购物审批委员会的 AI 成员。请严格按用户要求的 JSON schema 输出。",
+    schema_wrapper: Optional[dict] = None,
+) -> tuple[Optional[str], Optional[str]]:
+    """调用 OpenAI-compatible 接口，返回 (raw_content, error)。
+    schema_wrapper 为 dict 时用于 json_schema 模式，为 None 时用 json_object 模式。
+    """
     messages = [
-        {"role": "system", "content": "你是一个购物审批委员会的 AI 成员。请严格按用户要求的 JSON schema 输出。"},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
     ]
 
-    if config.get("json_schema_mode", True):
+    use_json_schema = config.get("json_schema_mode", True) and schema_wrapper is not None
+    if use_json_schema:
         response_format = {
             "type": "json_schema",
-            "json_schema": AI_REVIEW_JSON_SCHEMA_WRAPPER,
+            "json_schema": schema_wrapper,
         }
     else:
         response_format = {"type": "json_object"}
@@ -239,6 +244,23 @@ async def _call_llm(
     content = choices[0].get("message", {}).get("content", "")
     if not content:
         return None, "LLM 返回内容为空"
+
+    return content, None
+
+
+async def _call_llm(
+    client: httpx.AsyncClient,
+    model_name: str,
+    prompt: str,
+    config: dict,
+) -> tuple[Optional[AIReviewResult], Optional[str]]:
+    """调用 OpenAI-compatible 接口，返回 (result, error)。"""
+    content, error = await call_llm_raw(
+        client, model_name, prompt, config,
+        schema_wrapper=AI_REVIEW_JSON_SCHEMA_WRAPPER,
+    )
+    if error:
+        return None, error
 
     result = _parse_review_json(content)
     if result is None:

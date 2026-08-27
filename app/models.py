@@ -47,6 +47,7 @@ class PurchaseRequest(Base):
     votes = relationship("Vote", back_populates="request", cascade="all, delete-orphan", order_by="Vote.created_at")
     comments = relationship("Comment", back_populates="request", cascade="all, delete-orphan", order_by="Comment.created_at")
     ai_reviews = relationship("AIReview", back_populates="request", cascade="all, delete-orphan", order_by="AIReview.created_at")
+    ai_tag = relationship("AITag", back_populates="request", uselist=False, cascade="all, delete-orphan")
 
 
 class Vote(Base):
@@ -104,6 +105,22 @@ class AIReview(Base):
     request = relationship("PurchaseRequest", back_populates="ai_reviews")
 
 
+class AITag(Base):
+    __tablename__ = "ai_tags"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    request_id = Column(String, ForeignKey("purchase_requests.id"), unique=True, nullable=False, index=True)
+    category = Column(String, nullable=False)
+    necessity = Column(String, nullable=False)  # 必需 / 可选 / 可提升
+    keywords_json = Column(Text, nullable=False)
+    model_name = Column(String, nullable=False)
+    prompt_version = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    request = relationship("PurchaseRequest", back_populates="ai_tag")
+
+
 class PushSubscription(Base):
     __tablename__ = "push_subscriptions"
     __table_args__ = (UniqueConstraint("endpoint", name="unique_push_endpoint"),)
@@ -133,3 +150,16 @@ class NotificationPreference(Base):
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = relationship("User", back_populates="notification_preferences")
+
+
+class AIMonthlySummary(Base):
+    __tablename__ = "ai_monthly_summaries"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    month = Column(String, unique=True, nullable=False, index=True)
+    comment = Column(Text, nullable=False)
+    stats_json = Column(Text, nullable=True)
+    model_name = Column(String, nullable=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

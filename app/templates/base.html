@@ -32,6 +32,9 @@
           <li class="nav-item">
             <a class="nav-link" href="/request/new"><i class="bi bi-plus-circle"></i> 发起申请</a>
           </li>
+          <li class="nav-item">
+            <a class="nav-link" href="/ai-audit"><i class="bi bi-clipboard2-data"></i> AI 审计</a>
+          </li>
           {% if current_user and current_user.role == 'admin' %}
           <li class="nav-item">
             <a class="nav-link" href="/admin/"><i class="bi bi-gear"></i> 管理</a>
@@ -78,6 +81,10 @@
     <a href="/request/new" class="mobile-nav-item {% if request.url.path == '/request/new' %}active{% endif %}">
       <i class="bi bi-plus-circle"></i>
       <span>发起</span>
+    </a>
+    <a href="/ai-audit" class="mobile-nav-item {% if request.url.path.startswith('/ai-audit') %}active{% endif %}">
+      <i class="bi bi-clipboard2-data"></i>
+      <span>审计</span>
     </a>
     {% if current_user and current_user.role == 'admin' %}
     <a href="/admin/" class="mobile-nav-item {% if request.url.path.startswith('/admin') %}active{% endif %}">

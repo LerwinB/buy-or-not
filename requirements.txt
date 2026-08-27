@@ -11,3 +11,4 @@ pydantic>=2.8.2
 pydantic-settings>=2.4.0
 httpx>=0.27.0
 pywebpush>=2.0.0
+cryptography>=47.0.0,<50.0.0  # 避免 cryptography 50+ 在某些 macOS/Python 组合上需从源码编译 Rust
